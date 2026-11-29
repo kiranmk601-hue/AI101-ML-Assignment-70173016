@@ -1,0 +1,160 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[margin=1.55cm,top=1.4cm,bottom=1.5cm,columnsep=0.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage{graphicx,booktabs,amsmath,amssymb}
+\usepackage[font=footnotesize,labelfont=bf,skip=2pt]{caption}
+\usepackage[compact]{titlesec}
+\usepackage[hidelinks]{hyperref}
+\titleformat{\section}{\normalfont\bfseries\small\scshape}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\bfseries\itshape\small}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titlespacing*{\subsection}{0pt}{3pt}{1pt}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\floatsep}{4pt plus 2pt minus 2pt}
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{1.0}
+\pagestyle{empty}
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\scriptsize THE UNIVERSITY OF LAHORE $\bullet$ DEPARTMENT OF INTELLIGENT SYSTEMS $\bullet$ AI-101 INTRODUCTION TO ARTIFICIAL INTELLIGENCE}\\[3pt]
+{\large\bfseries Task B3: Predicting Star Ratings of E-Commerce Clothing Reviews}\\[2pt]
+{\small Kiran Sarwar \;|\; Roll No.\ 70173016 \;|\; Section A}\\[1pt]
+{\scriptsize Repository: https://github.com/\textless username\textgreater/AI101-ML-Assignment-70173016 \;|\; Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{2pt}}]
+
+\section{Introduction}
+Online retailers receive thousands of free-text reviews, and a model that estimates the star rating from the text and product metadata can help flag unhappy customers and monitor product quality. I trained three classifiers (logistic regression, linear SVM, random forest) on TF-IDF text features and structured features of 22,641 clothing reviews. The main finding is that class-weighted logistic regression reached a test macro-F1 of 0.484 on the 5-class task, and that the structured features added nothing beyond the review text (text-only 0.486 vs.\ combined 0.484).
+
+\section{Problem Statement}
+Given $x$ = (review title and text, age, $\log(1+\text{positive feedback count})$, review length, division, department, class), learn $f: x \mapsto y$ with $y \in \{1,\dots,5\}$ stars. This is a 5-class ordinal classification task. The success metric is macro-F1; weighted-F1, accuracy and ordinal MAE (mean $|\hat y - y|$ in stars) are also reported. Constraints: the labels are heavily skewed towards 5 stars, neighbouring ratings are hard to separate, and the column \texttt{Recommended IND} must not be used (leakage).
+
+\section{Dataset Used}
+I used the Women's E-Commerce Clothing Reviews dataset from Kaggle (user \texttt{nicapotato}) [1]; the licence is the one listed on the dataset page. It holds customer reviews of women's clothing with 23,486 rows. Features are the review title and text, age, positive feedback count, and division, department and class names; the target is \texttt{Rating} (1--5). Cleaning steps: (i) the index column was dropped; (ii) 845 rows with empty review text were removed, leaving 22,641 rows; (iii) title and text were merged into one field; (iv) missing titles were replaced by an empty string and missing division/department/class by ``Unknown''; (v) \texttt{Recommended IND} was dropped as an input, because the customer fills it in at the same moment as the rating, so it would not be available when a prediction is needed.
+
+\section{Dataset Statistics}
+Table~\ref{tab:stats} summarises the data and Fig.~\ref{fig:rating} shows the rating distribution: more than half of the reviews are 5-star.
+
+\begin{table}[t]
+\centering
+\caption{Dataset statistics.}\label{tab:stats}
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Property & Value \\
+\midrule
+Samples (after cleaning) & 22,641 \\
+Features (numeric / categorical / text) & 3 / 3 / 1 \\
+Target: classes & 1--5 (ordinal) \\
+Class share, ratings 1/2/3/4/5 (\%) & 3.6 / 6.8 / 12.5 / 21.7 / 55.4 \\
+Missing values & Review Text 3.6\% (845 rows, removed) \\
+Review length (words) & mean 63.2, median 62 \\
+Age (years) & mean 43.3, sd 12.3 \\
+TF-IDF vocabulary & 20,000 (uni- and bigrams) \\
+Train / validation / test & 15,848 / 3,396 / 3,397 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\columnwidth]{fig_rating.png}
+\caption{Rating distribution after cleaning (counts per star rating).}\label{fig:rating}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised 5-class classification. Models: multinomial logistic regression (baseline, linear and well suited to sparse TF-IDF), a linear SVM (strong linear text classifier), and a random forest (non-linear model). Each was trained with and without balanced class weights. A single \texttt{ColumnTransformer} builds the features: TF-IDF on the text (word 1--2-grams, \texttt{min\_df}=3, 20,000 features, sublinear TF), standard scaling of age, $\log(1+\text{positive feedback})$ and review length, and one-hot encoding of division, department and class, giving 20,035 columns.
+
+\subsection{Data Split Approach}
+Stratified 70/15/15 train/validation/test split on the rating, with random seed 42. The vectoriser, scaler and encoder were fitted on the training split only. Hyperparameters were chosen by macro-F1 on the validation split (no cross-validation), and the best model was also chosen on validation. The test set is used only to report results. Experiments ran in Google Colab.
+
+\subsection{Parameter Settings}
+\begin{table}[t]
+\centering
+\caption{Hyperparameter settings (selected: no weights / balanced).}\label{tab:hp}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Model & Search space & Selected \\
+\midrule
+Logistic Reg. & $C\in\{0.1,1,10\}$ & 10 / 1 \\
+Linear SVM & $C\in\{0.01,0.1,1\}$ & 1 / 0.1 \\
+Random Forest & min\_samples\_leaf $\in\{1,3\}$, 100 trees & 1 / 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+All models are evaluated on the same test set (Table~\ref{tab:res}); the ablation of the best model is in Table~\ref{tab:abl}, and Fig.~\ref{fig:cm} shows its confusion matrix.
+
+\begin{table}[t]
+\centering
+\caption{Test-set results (CW = class weight). Best value per column in bold; for MAE lower is better.}\label{tab:res}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Model & CW & Acc & Macro-F1 & W-F1 & MAE \\
+\midrule
+Logistic Reg. & none & 0.6470 & 0.4498 & 0.6312 & 0.4374 \\
+Logistic Reg. & balanced & 0.6341 & \textbf{0.4838} & 0.6437 & 0.4492 \\
+Linear SVM & none & 0.6473 & 0.4354 & 0.6269 & 0.4477 \\
+Linear SVM & balanced & \textbf{0.6547} & 0.4818 & \textbf{0.6444} & \textbf{0.4330} \\
+Random Forest & none & 0.5902 & 0.2358 & 0.4779 & 0.6850 \\
+Random Forest & balanced & 0.6335 & 0.4452 & 0.6077 & 0.4807 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Ablation (logistic regression, balanced).}\label{tab:abl}
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Features & Acc & Macro-F1 & MAE \\
+\midrule
+Structured only & 0.2788 & 0.2015 & 1.4757 \\
+Text only & 0.6347 & 0.4862 & 0.4457 \\
+Combined & 0.6341 & 0.4838 & 0.4492 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.66\columnwidth]{fig_cm.png}
+\caption{Confusion matrix of the best model (logistic regression, balanced) on the test set.}\label{fig:cm}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Best model.} Logistic regression with balanced weights had the best validation macro-F1 (0.4934) and test macro-F1 (0.4838). The balanced linear SVM is almost tied (0.4818) and has slightly higher accuracy (0.6547) and lower MAE (0.4330), so I do not claim a clear winner between the two. Class weighting raised macro-F1 for every model (e.g.\ random forest 0.2358 $\to$ 0.4452); for logistic regression it cost 0.013 accuracy. Per-class recall of the best model for ratings 1--5 is 0.463, 0.315, 0.448, 0.486 and 0.785, so the rare middle and low ratings remain hard.
+
+\textbf{Confused ratings.} Most errors are between adjacent ratings (Fig.~\ref{fig:cm}): 216 four-star reviews were predicted as 5 and 336 five-star reviews as 4, and 2$\leftrightarrow$3 and 3$\leftrightarrow$4 are also mixed up. This is partly label ambiguity: two customers can write similar praise and pick 4 or 5 stars, so it is not only a modelling failure.
+
+\textbf{Structured features.} Structured features alone are weak (macro-F1 0.2015, MAE 1.48 stars), and adding them to the text did not help (0.4838 vs.\ 0.4862 for text only; a difference this small is not meaningful). Rating distributions are similar across departments (5-star share 53--61\% except Trend at 44\%), which is consistent with this.
+
+\textbf{3-class framing.} With negative (1--2), neutral (3) and positive (4--5), the same model reached accuracy 0.8195 and macro-F1 0.6555, with recall 0.597 (negative), 0.564 (neutral) and 0.891 (positive). These scores are higher mainly because the task is easier, so they are not directly comparable with the 5-class scores. For a business that wants to find unhappy customers this framing is more useful, but 219 positive reviews were still predicted as neutral and 126 neutral ones as negative.
+
+\textbf{Error examples.} (1) True 2, predicted 4: ``Too sheer\ldots{} great style and beautiful light fabric, but you can see right thru it''; praise and complaint are mixed. (2) True 1, predicted 3: ``Fell apart after 3 wearings. I loved these pants\ldots''; the long positive opening hides the failure. (3) True 3, predicted 1: title ``Disappointed'' although the reviewer says the fabric and colour were gorgeous; the negative title dominates. A bag-of-words model cannot capture such contrast.
+
+\textbf{Limitations.} Single seed and single split, no cross-validation, so no variance estimate; small hyperparameter grids; the test set has only 123 one-star and 232 two-star reviews; TF-IDF ignores word order; the ordinal nature of ratings is not modelled.
+
+\section{Conclusion}
+Class-weighted logistic regression on TF-IDF features worked best (macro-F1 0.484), while the structured features and the unweighted random forest did not help. Next I would try sentence embeddings, an ordinal or regression model, and cross-validation to measure the variance.
+
+\section*{AI Use Disclosure}
+{\small I used Claude (Anthropic) for reviewing my notebook and for drafting the wording of this report from my notebook outputs. The following parts were generated or substantially assisted by AI: the report text. I verified this content by checking every number against my notebook outputs. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.}
+
+\section*{References}
+{\small
+\noindent[1] nicapotato, ``Women's E-Commerce Clothing Reviews,'' Kaggle. https://www.kaggle.com/datasets/nicapotato/womens-ecommerce-clothing-reviews\\[1pt]
+\noindent[2] F. Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' JMLR, vol.\ 12, pp.\ 2825--2830, 2011.}
+\end{document}
